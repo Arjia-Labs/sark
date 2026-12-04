@@ -33,6 +33,30 @@ export function slackThreadId(teamId: string, channel: string, threadTs: string)
   return `${teamId}:${channel}:${threadTs}`;
 }
 
+/**
+ * Durable Object name for a whole direct-message conversation. A DM is already a private
+ * one-to-one conversation, so its top-level messages share one session (and one sandbox)
+ * instead of each opening a thread of its own.
+ */
+export function slackDmId(teamId: string, channel: string): string {
+  return `${teamId}:${channel}:dm`;
+}
+
+/** Slack direct-message channel ids start with `D`. */
+export function isDmChannel(channel: string): boolean {
+  return channel.startsWith("D");
+}
+
+/**
+ * The session a message belongs to, given the thread it sits in (if any). In a DM a
+ * message outside any thread belongs to the conversation as a whole; a threaded one
+ * keeps a session of its own, which is also how the assistant view delivers messages.
+ */
+export function sessionIdFor(teamId: string, channel: string, threadTs: string | undefined): string {
+  if (!threadTs && isDmChannel(channel)) return slackDmId(teamId, channel);
+  return slackThreadId(teamId, channel, threadTs ?? "");
+}
+
 export type Interpreted =
   | { kind: "ignore"; reason: string }
   | {
@@ -84,10 +108,13 @@ export function interpret(envelope: SlackEventEnvelope): Interpreted {
   const text = isMention ? stripMention(event.text ?? "") : (event.text ?? "").trim();
   if (!text) return { kind: "ignore", reason: "empty message" };
 
-  // Reply in the thread the user started; a top-level mention starts one.
-  const threadTs = event.thread_ts ?? ts;
+  // Reply in the thread the user started; a top-level mention starts one. A top-level
+  // DM is the exception: it continues the one conversation that DM already is, so it
+  // gets no thread and the reply lands next to the message.
+  const flatDm = isDm && !event.thread_ts;
+  const threadTs = flatDm ? undefined : (event.thread_ts ?? ts);
 
-  const threadId = slackThreadId(team, channel, threadTs);
+  const threadId = flatDm ? slackDmId(team, channel) : slackThreadId(team, channel, threadTs ?? ts);
 
   return {
     kind: "prompt",

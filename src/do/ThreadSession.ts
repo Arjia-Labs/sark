@@ -69,7 +69,8 @@ export interface SlackCoords {
   teamName?: string;
   channel: string;
   channelName?: string;
-  threadTs: string;
+  /** Absent for a direct-message conversation, which has no thread to reply into. */
+  threadTs?: string;
   triggerTs?: string;
 }
 
@@ -560,7 +561,9 @@ export class ThreadSession extends DurableObject<Env> {
 
     // Link back to the thread this came from. Resolved before posting so the very first
     // version of the announcement already carries it.
-    const sourceLink = await client.permalink(channel, s.slack.threadTs);
+    // A DM conversation has no thread to link; point at the message that asked instead.
+    const sourceTs = s.slack.threadTs ?? s.slack.triggerTs;
+    const sourceLink = sourceTs ? await client.permalink(channel, sourceTs) : null;
     const head = await client.postToChannel(channel, forkAnnouncement({ actor, sourceLink }));
     const newThreadId = slackThreadId(team, channel, head.ts);
     const newSlack: SlackCoords = {
@@ -877,7 +880,7 @@ export class ThreadSession extends DurableObject<Env> {
     };
     if (slack) {
       env.SLACK_CHANNEL = slack.channel;
-      env.SLACK_THREAD_TS = slack.threadTs;
+      if (slack.threadTs) env.SLACK_THREAD_TS = slack.threadTs;
       if (slack.team) env.SLACK_TEAM = slack.team;
     }
     return env;

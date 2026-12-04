@@ -111,3 +111,42 @@ describe("fork announcement", () => {
     expect(text).not.toContain("undefined");
   });
 });
+
+describe("direct-message conversations", () => {
+  const dm = { channel: "D1" };
+
+  it("replies at the top level, with no thread", async () => {
+    stubSlack({ ts: "5.5" });
+    await new SlackTransport("xoxb-test", dm).postMessage({ text: "pong" });
+
+    const body = JSON.parse(CALLS.find((c) => c.method === "chat.postMessage")?.body ?? "{}");
+    expect(body.channel).toBe("D1");
+    expect("thread_ts" in body).toBe(false);
+  });
+
+  it("still replies into the thread everywhere else", async () => {
+    stubSlack({ ts: "5.5" });
+    await new SlackTransport("xoxb-test", target).postMessage({ text: "pong" });
+
+    const body = JSON.parse(CALLS.find((c) => c.method === "chat.postMessage")?.body ?? "{}");
+    expect(body.thread_ts).toBe("111.222");
+  });
+
+  it("reads history from the conversation, oldest first", async () => {
+    // conversations.history answers newest first, the opposite of a thread.
+    stubSlack({ messages: [{ ts: "3", text: "newest" }, { ts: "1", text: "oldest" }] });
+    const history = await new SlackTransport("xoxb-test", dm).getThread(30);
+
+    const call = CALLS.find((c) => c.method === "conversations.history");
+    expect(call?.contentType).toContain("application/x-www-form-urlencoded");
+    expect(history.map((m) => m.text)).toEqual(["oldest", "newest"]);
+  });
+
+  it("tells a threaded message from one outside any thread", async () => {
+    stubSlack({ messages: [{ ts: "999.9" }] });
+    expect(await new SlackClient("xoxb-test").resolveThread("D1", "999.9")).toEqual({
+      threadTs: "999.9",
+      threaded: false,
+    });
+  });
+});

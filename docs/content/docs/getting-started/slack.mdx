@@ -90,8 +90,13 @@ What's accepted:
 - **`@sark do the thing`** in a channel. A top-level mention starts a thread; a mention
   inside a thread joins it.
 - **A DM** to the bot (`channel_type: "im"`), where no mention prefix is needed.
+  A DM is **one conversation**: every top-level message continues the same session and
+  sandbox, and the reply lands next to it instead of in a thread. Replying inside a
+  thread in the DM starts a separate session for that thread, which is also how Slack's
+  agent view delivers messages.
 
-The thread id is `{team}:{channel}:{thread_ts}`, which is also the Durable Object name, so
+The thread id is `{team}:{channel}:{thread_ts}` (or `{team}:{channel}:dm` for a DM
+conversation), which is also the Durable Object name, so
 a live Slack conversation can be inspected through the [control API](/docs/api) using that
 exact string.
 

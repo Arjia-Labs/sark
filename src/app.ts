@@ -9,7 +9,8 @@ import { buttonAction, EFFORT_ACTION_ID, isEffort } from "./slack/controls.ts";
 import {
   interpret,
   isInterruptCommand,
-  slackThreadId,
+  isDmChannel,
+  sessionIdFor,
   type SlackEventEnvelope,
 } from "./slack/events.ts";
 import { verifySlackSignature } from "./slack/verify.ts";
@@ -171,11 +172,15 @@ app.post("/slack/events", async (c) => {
     c.executionCtx.waitUntil(
       (async () => {
         try {
-          const threadTs = await new SlackClient(token).resolveThreadTs(
+          const found = await new SlackClient(token).resolveThread(
             decision.channel,
             decision.itemTs,
           );
-          const threadId = slackThreadId(decision.team, decision.channel, threadTs);
+          const threadId = sessionIdFor(
+            decision.team,
+            decision.channel,
+            found.threaded || !isDmChannel(decision.channel) ? found.threadTs : undefined,
+          );
           await session(c.env, threadId).control(decision.action, {
             actor: decision.user,
             eventId: decision.eventId,
@@ -243,8 +248,17 @@ app.post("/slack/interactive", async (c) => {
   const team = payload.team?.id;
   const channel = payload.channel?.id;
   const user = payload.user?.id;
-  const threadTs = payload.message?.thread_ts ?? payload.message?.ts;
-  if (payload.type !== "block_actions" || !action || !team || !channel || !user || !threadTs) {
+  // A message outside any thread in a DM belongs to the DM conversation as a whole.
+  const flatDm = Boolean(channel && isDmChannel(channel) && !payload.message?.thread_ts);
+  const threadTs = flatDm ? undefined : (payload.message?.thread_ts ?? payload.message?.ts);
+  if (
+    payload.type !== "block_actions" ||
+    !action ||
+    !team ||
+    !channel ||
+    !user ||
+    (!threadTs && !flatDm)
+  ) {
     return c.body(null, 200);
   }
 
@@ -252,7 +266,7 @@ app.post("/slack/interactive", async (c) => {
   // could drive the sandbox.
   if (!isAllowed(c.env, { team, channel, user }).ok) return c.body(null, 200);
 
-  const threadId = slackThreadId(team, channel, threadTs);
+  const threadId = sessionIdFor(team, channel, threadTs);
 
   if (action.action_id === EFFORT_ACTION_ID) {
     const effort = action.selected_option?.value;

@@ -1,7 +1,13 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { interpret, isInterruptCommand, slackThreadId } from "../src/slack/events.ts";
+import {
+  interpret,
+  isInterruptCommand,
+  sessionIdFor,
+  slackDmId,
+  slackThreadId,
+} from "../src/slack/events.ts";
 import { verifySlackSignature } from "../src/slack/verify.ts";
 
 const SECRET = "8f742231b10e8888abcd99yyyzzz85a5";
@@ -108,6 +114,51 @@ describe("event interpretation", () => {
       },
     });
     expect(r.kind).toBe("prompt");
+  });
+
+  it("keeps every top-level direct message in one conversation", () => {
+    const dm = (ts: string) =>
+      interpret({
+        ...mention,
+        event: { type: "message", channel_type: "im", channel: "D1", user: "U1", text: "hi", ts },
+      });
+    const first = dm("1780347055.370");
+    const second = dm("1780347099.000");
+    if (first.kind !== "prompt" || second.kind !== "prompt") throw new Error("expected prompts");
+
+    // One session, so one sandbox: a DM is already a private conversation and a new
+    // thread per message would give every message a fresh, empty filesystem.
+    expect(first.threadId).toBe(slackDmId(first.team, "D1"));
+    expect(second.threadId).toBe(first.threadId);
+    // No thread to reply into; the answer lands next to the message.
+    expect(first.request.slack?.threadTs).toBeUndefined();
+    // Reactions still need the message that asked.
+    expect(second.request.slack?.triggerTs).toBe("1780347099.000");
+  });
+
+  it("gives a threaded direct message a session of its own", () => {
+    const r = interpret({
+      ...mention,
+      event: {
+        type: "message",
+        channel_type: "im",
+        channel: "D1",
+        user: "U1",
+        text: "hi",
+        ts: "1780347099.000",
+        thread_ts: "1780347055.370",
+      },
+    });
+    if (r.kind !== "prompt") throw new Error("expected a prompt");
+    expect(r.threadId).toBe(slackThreadId(r.team, "D1", "1780347055.370"));
+    expect(r.request.slack?.threadTs).toBe("1780347055.370");
+  });
+
+  it("maps a message to its session by channel kind and thread", () => {
+    // What a reaction or a button press resolves through.
+    expect(sessionIdFor("T1", "D1", undefined)).toBe(slackDmId("T1", "D1"));
+    expect(sessionIdFor("T1", "D1", "5.5")).toBe(slackThreadId("T1", "D1", "5.5"));
+    expect(sessionIdFor("T1", "C1", "5.5")).toBe(slackThreadId("T1", "C1", "5.5"));
   });
 
   it("ignores ordinary channel messages that are not mentions", () => {

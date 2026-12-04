@@ -23,6 +23,7 @@ No $ENV_FILE found. Create one (it is gitignored):
   ALLOWED_USERS=
   ALLOWED_TEAMS=T0123456789
   TEMPLATE_BOX_ID=
+  IDLE_STOP_SECONDS=900
   CLOUDFLARE_ACCOUNT_ID=...
 
 Everything except WORKER_NAME and PUBLIC_URL is optional.
@@ -42,7 +43,8 @@ args=(deploy --name "$WORKER_NAME" --var "PUBLIC_URL:$PUBLIC_URL")
 
 # Only override what is actually set: an unset var keeps whatever wrangler.jsonc says,
 # and the committed allowlists are empty, which fails closed.
-for key in ALLOWED_CHANNELS ALLOWED_USERS ALLOWED_TEAMS TEMPLATE_BOX_ID BOX_MODEL BOX_PROVIDER; do
+for key in ALLOWED_CHANNELS ALLOWED_USERS ALLOWED_TEAMS TEMPLATE_BOX_ID BOX_MODEL BOX_PROVIDER \
+  BOX_TTL_SECONDS IDLE_STOP_SECONDS PROMPT_HARD_CAP_SECONDS; do
   value="${!key-}"
   [ -n "$value" ] && args+=(--var "$key:$value")
 done
