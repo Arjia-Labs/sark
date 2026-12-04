@@ -2,7 +2,8 @@ import { fileBytes, type OutFile, type OutMessage, type ThreadMessage, type Tran
 
 export interface SlackTarget {
   channel: string;
-  threadTs: string;
+  /** Absent for a direct-message conversation, which is replied to at the top level. */
+  threadTs?: string;
   /** ts of the user message that triggered the run, for reactions. */
   triggerTs?: string;
 }
@@ -74,12 +75,21 @@ export class SlackClient {
    * have produced.
    */
   async resolveThreadTs(channel: string, ts: string): Promise<string> {
+    return (await this.resolveThread(channel, ts)).threadTs;
+  }
+
+  /**
+   * Like `resolveThreadTs`, and also says whether the message sits in a thread at all.
+   * A direct message outside any thread belongs to the DM conversation as a whole, so
+   * the caller needs to tell the two apart.
+   */
+  async resolveThread(channel: string, ts: string): Promise<{ threadTs: string; threaded: boolean }> {
     const r = await this.callForm<{ messages?: { ts?: string; thread_ts?: string }[] }>(
       "conversations.replies",
       { channel, ts, limit: 1 },
     );
     const first = r.messages?.[0];
-    return first?.thread_ts ?? first?.ts ?? ts;
+    return { threadTs: first?.thread_ts ?? first?.ts ?? ts, threaded: Boolean(first?.thread_ts) };
   }
 
   /** Start a new top-level thread in a channel. Used by 🍴 to branch a conversation. */
@@ -111,7 +121,7 @@ export class SlackClient {
   }
 }
 
-/** Sends agent output to a single, fixed Slack thread. */
+/** Sends agent output to a single, fixed Slack thread, or to a DM conversation as a whole. */
 export class SlackTransport implements Transport {
   readonly kind = "slack" as const;
   private readonly client: SlackClient;
@@ -126,8 +136,9 @@ export class SlackTransport implements Transport {
   async postMessage(m: OutMessage): Promise<{ ts: string }> {
     const r = await this.client.call<{ ts: string }>("chat.postMessage", {
       channel: this.target.channel,
-      thread_ts: this.target.threadTs,
-      reply_broadcast: m.broadcast ?? false,
+      ...(this.target.threadTs
+        ? { thread_ts: this.target.threadTs, reply_broadcast: m.broadcast ?? false }
+        : {}),
       text: m.text,
       ...(m.blocks ? { blocks: m.blocks } : {}),
       unfurl_links: false,
@@ -201,14 +212,25 @@ export class SlackTransport implements Transport {
   }
 
   async getThread(limit = 50): Promise<ThreadMessage[]> {
-    const r = await this.client.callForm<{
-      messages: { ts: string; text?: string; user?: string; bot_id?: string }[];
-    }>("conversations.replies", {
-      channel: this.target.channel,
-      ts: this.target.threadTs,
-      limit,
-    });
-    return (r.messages ?? []).map((m) => ({
+    type Raw = { ts: string; text?: string; user?: string; bot_id?: string };
+    let messages: Raw[];
+    if (this.target.threadTs) {
+      const r = await this.client.callForm<{ messages: Raw[] }>("conversations.replies", {
+        channel: this.target.channel,
+        ts: this.target.threadTs,
+        limit,
+      });
+      messages = r.messages ?? [];
+    } else {
+      // A DM conversation has no parent message to hang replies off. Its history comes
+      // back newest first, unlike a thread, so put it in reading order.
+      const r = await this.client.callForm<{ messages: Raw[] }>("conversations.history", {
+        channel: this.target.channel,
+        limit,
+      });
+      messages = [...(r.messages ?? [])].reverse();
+    }
+    return messages.map((m) => ({
       ts: m.ts,
       text: m.text ?? "",
       user: m.user,

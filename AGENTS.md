@@ -212,7 +212,8 @@ and stopped again at least that often.
 
 ## Tuning knobs
 
-All in `wrangler.jsonc` under `vars`; all safe to leave at their defaults.
+Defaults live in `wrangler.jsonc` under `vars`; all are safe to leave alone. To change one for
+your deployment, set it in `.deploy.env` and run `npm run deploy` — do not edit `wrangler.jsonc`.
 
 | Var | Default | |
 |---|---|---|
