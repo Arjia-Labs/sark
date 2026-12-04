@@ -1,5 +1,5 @@
 /**
- * Proves the Box API credentials and (optionally) the template box, independently
+ * Proves the Boat API credentials and (optionally) the template box, independently
  * of the Worker, Slack, and MCP.
  *
  *   npm run smoke                      # creates a throwaway box, prompts it, stops it
@@ -12,7 +12,7 @@ import { loadDevVars, requireVar } from "./env.ts";
 const vars = loadDevVars();
 const box = new BoxClient(
   requireVar("BOX_API_KEY", vars),
-  process.env.BOX_BASE_URL ?? vars.BOX_BASE_URL ?? "https://ascii.dev/api/box/v1",
+  process.env.BOX_BASE_URL ?? vars.BOX_BASE_URL ?? "https://boat.dev/api/v1",
 );
 
 const template = process.env.TEMPLATE_BOX_ID ?? vars.TEMPLATE_BOX_ID ?? "";
@@ -23,8 +23,8 @@ async function main() {
   let boxId: string;
   if (template) {
     console.log(`forking template ${template}…`);
-    boxId = (await box.fork(template, { env: { SMOKE: "1" } })).id;
-    await box.update(boxId, { name: "slackbot-smoke", ttlSeconds: 900 });
+    boxId = (await box.fork(template, { env: { SMOKE: "1" }, ttlSeconds: 900 })).id;
+    await box.update(boxId, { name: "slackbot-smoke" });
   } else {
     console.log("no TEMPLATE_BOX_ID; creating a fresh box…");
     boxId = (await box.create({ ttlSeconds: 900, env: { SMOKE: "1" } })).id;
@@ -57,7 +57,7 @@ async function main() {
   while (Date.now() - promptStart < 300_000) {
     const run = await box.promptStatus(boxId, queued.promptId);
     process.stdout.write(`\r  prompt=${run.status} (${Math.round((Date.now() - promptStart) / 1000)}s)   `);
-    if (run.done || run.status === "finished" || run.status === "failed") {
+    if (run.done || run.status === "finished" || run.status === "failed" || run.status === "interrupted") {
       console.log(`\nprompt ${run.status}`);
       break;
     }

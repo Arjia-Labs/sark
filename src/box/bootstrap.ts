@@ -39,9 +39,9 @@ const SERVER_NAME = "slack";
 /**
  * Handoff location for the bearer token. Removed by the script that consumes it.
  *
- * Relative on purpose: the Box files API rejects absolute paths
- * ("Path must be relative to the Box work directory"), and `command` runs from that
- * same work directory, so both sides agree on where this is.
+ * Relative on purpose: the files API resolves it against the sandbox work directory
+ * (/home/user), and `command` runs from that same directory, so both sides agree on
+ * where this is without either one hardcoding the path.
  */
 const TOKEN_PATH = ".slack-mcp-token";
 

@@ -35,7 +35,7 @@ export function controlFor(reaction: string): ControlAction | null {
 
 /**
  * Reasoning effort levels. Which ones a given model accepts varies, so an unsupported
- * value is a Box API error rather than something worth encoding here.
+ * value is a Boat API error rather than something worth encoding here.
  */
 export const EFFORT_LEVELS = ["low", "medium", "high", "max"] as const;
 export type Effort = (typeof EFFORT_LEVELS)[number];

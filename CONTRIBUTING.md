@@ -11,13 +11,13 @@ Both run in CI on every PR, so a red tree won't merge.
 
 ## Getting set up
 
-You need Node 22+, a [Box](https://docs.ascii.dev/box/api/v1) account, and the `box` CLI.
+You need Node 22+, a [Boat](https://docs.boat.dev/api/v1) account, and the `boat` CLI.
 Slack is optional — the `/api` surface exercises the whole pipeline without it, which is the
 easiest way to work on this.
 
 ```bash
 npm install
-npm run dev-vars     # writes .dev.vars from your box CLI login
+npm run dev-vars     # writes .dev.vars from your boat CLI login
 npm run dev          # local worker on :8787
 npm run drive -- --thread demo "create hello.txt and tell me what you did"
 ```
@@ -26,12 +26,12 @@ Note that a local worker isn't publicly reachable, so the sandbox can't call `/m
 run exercises the watchdog fallback instead. Full end-to-end work goes against a deployed
 Worker — see [AGENTS.md](AGENTS.md) for that.
 
-`npm run smoke` checks your Box credentials and template without involving the Worker at all,
+`npm run smoke` checks your Boat credentials and template without involving the Worker at all,
 and is the fastest way to tell "my setup is broken" from "my change is broken".
 
 ## What this project is trying to be
 
-Small. It's a control plane for Box sandboxes with a Slack front end, and the
+Small. It's a control plane for Boat sandboxes with a Slack front end, and the
 [Not in scope](README.md#-not-in-scope) list is meant seriously. Changes that make it a
 general Slack framework, a job queue, or a multi-tenant service are probably not the right
 direction — open an issue before building one.
@@ -62,7 +62,7 @@ Slack app. Don't reach for the Slack client from inside the state machine.
 
 **State machine work is parked, not done inline.** Things like a re-run go into storage and
 get picked up by the next alarm, so they pass through `ensureBox`/`ensureMcp` and work even
-when the box is archived. Resist calling the Box API directly from a handler.
+when the box is archived. Resist calling the Boat API directly from a handler.
 
 ## Tests
 

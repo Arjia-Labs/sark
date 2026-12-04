@@ -5,7 +5,7 @@ description: Mention a bot in Slack; it forks a cloud sandbox for that thread an
 
 `sark` is a single Cloudflare Worker that turns a Slack thread into a sandboxed agent
 session. Mention the bot, and it forks a cloud sandbox on
-[ascii.dev Box](https://docs.ascii.dev/box/api/v1) for that thread. A coding agent runs
+[Boat](https://docs.boat.dev/api/v1) for that thread. A coding agent runs
 inside it and talks back through an MCP server hosted by the same Worker, using a token
 that can only ever address the one thread it was minted for.
 
@@ -29,7 +29,7 @@ Every one of those is a design decision in this repo, and each has a page here.
 
 | | |
 |---|---|
-| **One sandbox per thread** | Each Slack thread forks its own Box. Conversation and filesystem stay in sync; threads never contend. |
+| **One sandbox per thread** | Each Slack thread forks its own Boat sandbox. Conversation and filesystem stay in sync; threads never contend. |
 | **Thread-scoped MCP tokens** | Stateless HMAC naming one thread *and* one box generation, with an enforced issue time. A leaked token addresses nothing else. |
 | **Fail-closed allowlist** | Empty `ALLOWED_CHANNELS`/`ALLOWED_USERS` refuses *every* mention. You opt channels in, never out. |
 | **Watchdog** | A Durable Object alarm polls the run; if the agent finishes silently, the reply is recovered from the box event log and posted anyway. |
@@ -53,7 +53,7 @@ Every one of those is a design decision in this repo, and each has a page here.
 `sark` is deliberately small. It does **not** try to be:
 
 - an agent runtime; the agent is whatever `BOX_PROVIDER` points at, and this just gives it a thread to live in
-- a multi-tenant SaaS; one Worker, one Box account, one workspace's allowlist
+- a multi-tenant SaaS; one Worker, one Boat account, one workspace's allowlist
 - a general Slack framework; five tools, two event types, one dropdown, no slash commands
 - a job queue; one run per thread, a bounded backlog, no cross-thread scheduling
 - a bridge to other chat platforms, though `Transport` is the seam where one would go

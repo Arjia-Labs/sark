@@ -76,8 +76,19 @@ two *different* `event_id`s, which is Slack sending two events rather than a ded
 
 ### "The sandbox was still 'provisioning' after 180s"
 
-The box never became usable. Check the Box dashboard; `npm run smoke` will tell you whether
+The box never became usable. Check the Boat dashboard; `npm run smoke` will tell you whether
 this is a credentials/template problem rather than a Worker one.
+
+### "No sandbox could be started right now"
+
+Boat could not find a machine for the create or fork and cancelled it. The thread forgets
+that sandbox, so sending the message again starts a new one.
+
+### New threads fail but existing ones work
+
+If `TEMPLATE_BOX_ID` is set, the template has probably been stopped for more than 14 days.
+Boat deletes the snapshot data at that point and forks fail with `409 snapshot_data_expired`.
+Resume and stop the template, or build a new one and update `TEMPLATE_BOX_ID`.
 
 ### 503 from `/api`
 

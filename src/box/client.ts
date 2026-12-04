@@ -1,6 +1,9 @@
 /**
- * Typed client for the Box Public API v1 (https://docs.ascii.dev/box/api/v1).
+ * Typed client for the Boat API v1 (https://docs.boat.dev/api/v1), formerly ascii.dev Box.
  * Every response uses an `{ok, type, ...}` envelope.
+ *
+ * Boat calls the resource a "sandbox" on the wire (`/sandboxes`, `{sandbox}`); this code
+ * keeps its older "box" naming internally, and only this file knows the difference.
  */
 
 export type BoxState =
@@ -13,12 +16,18 @@ export type BoxState =
   | "running"
   | "archiving"
   | "archived"
-  | "error";
+  | "error"
+  | "cancelled";
 
 /** States where the box can accept prompts and commands right now. */
 export const USABLE_STATES: BoxState[] = ["ready", "idle", "running"];
 /** States that will become usable on their own; keep polling. */
 export const PENDING_STATES: BoxState[] = ["init", "provisioning", "provisioned", "cloning"];
+/**
+ * Terminal states: this box will never become usable. `cancelled` is a create or fork
+ * that could not get a machine and was removed.
+ */
+export const DEAD_STATES: BoxState[] = ["error", "cancelled"];
 
 export interface BoxSummary {
   id: string;
@@ -33,12 +42,18 @@ export interface BoxSummary {
   snapshotAvailable: boolean;
 }
 
-export type PromptStatus = "sending" | "queued" | "running" | "finished" | "failed";
+export type PromptStatus =
+  | "sending"
+  | "queued"
+  | "running"
+  | "finished"
+  | "failed"
+  | "interrupted";
 
 export interface PromptRun {
   id: string;
   promptId: string;
-  boxId: string;
+  sandboxId: string;
   status: PromptStatus;
   done: boolean;
   createdAt?: string;
@@ -82,7 +97,7 @@ export class BoxApiError extends Error {
     readonly path: string,
     readonly body: string,
   ) {
-    super(`Box API ${status} on ${path}: ${body.slice(0, 400)}`);
+    super(`Boat API ${status} on ${path}: ${body.slice(0, 400)}`);
     this.name = "BoxApiError";
   }
 
@@ -98,7 +113,7 @@ export class BoxApiError extends Error {
 export class BoxClient {
   constructor(
     private readonly apiKey: string,
-    private readonly baseUrl = "https://ascii.dev/api/box/v1",
+    private readonly baseUrl = "https://boat.dev/api/v1",
   ) {}
 
   private async request<T>(
@@ -126,39 +141,45 @@ export class BoxClient {
   // --- lifecycle -----------------------------------------------------------
 
   async create(opts: { ttlSeconds?: number; env?: Record<string, string>; noEnv?: boolean } = {}) {
-    const r = await this.request<{ box: BoxSummary }>("POST", "/boxes", { body: opts });
-    return r.box;
+    const r = await this.request<{ sandbox: BoxSummary }>("POST", "/sandboxes", { body: opts });
+    return r.sandbox;
   }
 
   /**
-   * Fork a template box. Note `env` here REPLACES the env the fork would inherit
-   * from the source, and `ttlSeconds` is not accepted — set it with `update()`.
+   * Fork a box. Note `env` here REPLACES the env the fork would inherit from the source.
+   * The fork does NOT inherit the source's TTL: omit `ttlSeconds` and it gets the API's
+   * one hour default, whatever the source had.
    */
-  async fork(templateId: string, opts: { env?: Record<string, string>; noEnv?: boolean } = {}) {
-    const r = await this.request<{ id: string; box?: BoxSummary }>(
+  async fork(
+    templateId: string,
+    opts: { env?: Record<string, string>; noEnv?: boolean; ttlSeconds?: number } = {},
+  ) {
+    const r = await this.request<{ id: string; sandbox?: BoxSummary | null }>(
       "POST",
-      `/boxes/${templateId}/fork`,
+      `/sandboxes/${templateId}/fork`,
       { body: opts },
     );
-    return r.box ?? ({ id: r.id, state: "provisioning" } as BoxSummary);
+    return r.sandbox ?? ({ id: r.id, state: "provisioning" } as BoxSummary);
   }
 
   async get(boxId: string) {
-    const r = await this.request<{ box: BoxSummary }>("GET", `/boxes/${boxId}`);
-    return r.box;
+    const r = await this.request<{ sandbox: BoxSummary }>("GET", `/sandboxes/${boxId}`);
+    return r.sandbox;
   }
 
   async update(boxId: string, patch: { name?: string; ttlSeconds?: number | null }) {
-    const r = await this.request<{ box: BoxSummary }>("PATCH", `/boxes/${boxId}`, { body: patch });
-    return r.box;
+    const r = await this.request<{ sandbox: BoxSummary }>("PATCH", `/sandboxes/${boxId}`, {
+      body: patch,
+    });
+    return r.sandbox;
   }
 
   async resume(boxId: string) {
-    return this.request<{ id: string; status: string }>("POST", `/boxes/${boxId}/resume`, { body: {} });
+    return this.request<{ id: string; status: string }>("POST", `/sandboxes/${boxId}/resume`, { body: {} });
   }
 
   async stop(boxId: string) {
-    return this.request<{ id: string; status: string }>("POST", `/boxes/${boxId}/stop`);
+    return this.request<{ id: string; status: string }>("POST", `/sandboxes/${boxId}/stop`);
   }
 
   // --- agent ---------------------------------------------------------------
@@ -169,7 +190,7 @@ export class BoxClient {
   ) {
     return this.request<{ promptId: string; status: PromptStatus; promptRun?: PromptRun }>(
       "POST",
-      `/boxes/${boxId}/prompt`,
+      `/sandboxes/${boxId}/prompt`,
       { body: req },
     );
   }
@@ -177,7 +198,7 @@ export class BoxClient {
   async promptStatus(boxId: string, promptId: string) {
     const r = await this.request<{ promptRun: PromptRun }>(
       "GET",
-      `/boxes/${boxId}/prompts/${promptId}`,
+      `/sandboxes/${boxId}/prompts/${promptId}`,
     );
     return r.promptRun;
   }
@@ -186,7 +207,7 @@ export class BoxClient {
     boxId: string,
     opts: { cursor?: string | null; limit?: number; sort?: "asc" | "desc"; type?: string } = {},
   ) {
-    return this.request<EventsPage>("GET", `/boxes/${boxId}/events`, {
+    return this.request<EventsPage>("GET", `/sandboxes/${boxId}/events`, {
       query: {
         cursor: opts.cursor ?? undefined,
         limit: opts.limit,
@@ -197,31 +218,31 @@ export class BoxClient {
   }
 
   async interrupt(boxId: string) {
-    return this.request<{ id: string; status: string }>("POST", `/boxes/${boxId}/interrupt`);
+    return this.request<{ id: string; status: string }>("POST", `/sandboxes/${boxId}/interrupt`);
   }
 
   /**
-   * Open a desktop/VNC view of the box. `publicAccess` makes the returned URL usable
-   * without a Box login, which is what lets it be posted into a Slack thread.
+   * Open a desktop view of the box. `publicAccess` asks for a noVNC URL that needs no
+   * access token, which is what lets it be posted into a Slack thread; the API only
+   * honours it in VNC mode, so the two are sent together.
    *
-   * The response field naming is not pinned down in the public docs, so the known
-   * spellings are all accepted and normalized to a single URL.
+   * VNC is prepared on demand: a `provisioning: true` reply carries no URL yet and means
+   * "ask again shortly". The URL is secret-bearing either way - never log it.
    */
   async desktop(boxId: string, opts: { publicAccess?: boolean } = {}) {
-    const r = await this.request<Record<string, unknown>>("POST", `/boxes/${boxId}/desktop`, {
-      body: opts,
-    });
-    const nested = (r.desktop ?? {}) as Record<string, unknown>;
-    const url = [r.url, r.desktopUrl, r.vncUrl, nested.url, nested.vncUrl].find(
-      (v): v is string => typeof v === "string" && v.startsWith("http"),
+    const r = await this.request<{ desktopUrl?: string | null; provisioning?: boolean }>(
+      "POST",
+      `/sandboxes/${boxId}/desktop`,
+      { body: opts, query: { vnc: opts.publicAccess ? 1 : undefined } },
     );
-    return { url: url ?? null, raw: r };
+    const url = typeof r.desktopUrl === "string" && r.desktopUrl.startsWith("http") ? r.desktopUrl : null;
+    return { url, provisioning: r.provisioning === true };
   }
 
   // --- files & commands ----------------------------------------------------
 
   async command(boxId: string, command: string, opts: { cwd?: string; timeoutSeconds?: number } = {}) {
-    return this.request<CommandResult>("POST", `/boxes/${boxId}/commands`, {
+    return this.request<CommandResult>("POST", `/sandboxes/${boxId}/commands`, {
       body: { command, ...opts },
     });
   }
@@ -229,7 +250,7 @@ export class BoxClient {
   async readFile(boxId: string, path: string, encoding: "utf8" | "base64" = "utf8") {
     return this.request<{ path: string; encoding: string; size: number; content: string }>(
       "GET",
-      `/boxes/${boxId}/files`,
+      `/sandboxes/${boxId}/files`,
       { query: { path, encoding } },
     );
   }
@@ -242,7 +263,7 @@ export class BoxClient {
   ) {
     return this.request<{ success: boolean; path: string; size: number }>(
       "PUT",
-      `/boxes/${boxId}/files`,
+      `/sandboxes/${boxId}/files`,
       { body: { path, content, encoding } },
     );
   }

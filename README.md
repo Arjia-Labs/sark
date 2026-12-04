@@ -49,7 +49,7 @@ one person can mention the bot, you need answers to:
 - 🎭 when five people talk at once, who does the agent think it's answering?
 
 `sark` is one answer. Every Slack thread gets **its own forked sandbox** on
-[ascii.dev Box](https://docs.ascii.dev/box/api/v1). The agent inside talks back through an
+[Boat](https://docs.boat.dev/api/v1). The agent inside talks back through an
 MCP server hosted by this Worker, using a token that can only ever address the one thread it
 was minted for. The allowlist fails closed, nothing holds ambient authority, and no two
 threads share a filesystem.
@@ -58,7 +58,7 @@ threads share a filesystem.
 
 | | |
 |---|---|
-| 🧵 **One sandbox per thread** | Each Slack thread forks its own Box. Conversation and filesystem stay in sync; threads never contend. |
+| 🧵 **One sandbox per thread** | Each Slack thread forks its own Boat sandbox. Conversation and filesystem stay in sync; threads never contend. |
 | 🔐 **Thread-scoped MCP tokens** | Stateless HMAC naming one thread *and* one box generation, with an enforced issue time. A leaked token addresses nothing else. |
 | 🚦 **Fail-closed allowlist** | Empty `ALLOWED_CHANNELS`/`ALLOWED_USERS` refuses *every* mention. You opt channels in, never out. |
 | 🐕 **Watchdog** | A DO alarm polls the run; if the agent finishes silently, the reply is recovered from the box event log and posted anyway. The thread never goes quiet. |
@@ -74,11 +74,11 @@ threads share a filesystem.
 
 ## 📦 Requirements
 
-- An **[ascii.dev Box](https://docs.ascii.dev/box/api/v1) account** — this Worker is a control
-  plane for Box sandboxes and does nothing without one. You need a `box_...` API key.
+- An **[Boat](https://docs.boat.dev/api/v1) account** — this Worker is a control
+  plane for Boat sandboxes and does nothing without one. You need a `boat_...` API key.
 - **Cloudflare Workers with Durable Objects.** The per-thread state machine is a DO with a
   SQLite backend, which is not available on the free plan.
-- Node 22+ and the `box` CLI (for `npm run dev-vars`).
+- Node 22+ and the `boat` CLI (for `npm run dev-vars`).
 - A Slack app is **optional** — the `/api` surface exercises the whole pipeline without it.
 
 Throughout the docs, `https://<your-worker>.workers.dev` stands in for your own deployed
@@ -89,7 +89,7 @@ see [Setup](#-setup).
 
 ```bash
 npm install
-npm run dev-vars          # 🔑 writes .dev.vars (BOX_API_KEY comes from your `box` CLI login)
+npm run dev-vars          # 🔑 writes .dev.vars (BOX_API_KEY comes from your `boat` CLI login)
 npm run dev               # ⚡ local worker on :8787
 
 # one command: trigger, follow, print the agent's replies
@@ -133,7 +133,7 @@ is unset.
 | `POST /api/threads/{id}/prompt` | `{text, user?, userName?, metadata?, transport?, slack?}` — same thing a mention does |
 | `GET /api/threads/{id}` | box id, box state, phase, prompt status, `mcpRegistered`, `lastError` |
 | `GET /api/threads/{id}/messages?after=n` | everything the agent posted through MCP; `n` is a message `seq` (monotonic per thread), not an array index |
-| `GET /api/threads/{id}/events?cursor=` | raw Box event feed, for debugging |
+| `GET /api/threads/{id}/events?cursor=` | raw Boat event feed, for debugging |
 | `POST /api/threads/{id}/interrupt` | stop the running agent |
 | `DELETE /api/threads/{id}` | archive the sandbox and clear session state |
 
@@ -170,17 +170,22 @@ Without `TEMPLATE_BOX_ID` each thread gets a fresh box. With one, threads fork a
 that already has your stack, repos, and MCP settings.
 
 ```bash
-box new                      # 📦 install your stack, clone repos
-box stop <id>                # 📸 the snapshot IS the template
+boat new                     # 📦 install your stack, clone repos
+boat stop <id>               # 📸 the snapshot IS the template
 # put TEMPLATE_BOX_ID=<id> in .deploy.env
 ```
 
 Keep the template stopped; resume → update → stop to publish a new version.
 
+> [!WARNING]
+> A stopped sandbox does not keep forever: Boat deletes its snapshot data once it has been
+> stopped for 14 days, and forks then fail with `409 snapshot_data_expired`. Resume and stop the
+> template at least that often.
+
 ### 2. Deploy
 
 ```bash
-npx wrangler secret put BOX_API_KEY        # box_... from the Box dashboard
+npx wrangler secret put BOX_API_KEY        # boat_... from the Boat dashboard
 npx wrangler secret put MCP_TOKEN_SECRET   # any long random string
 npx wrangler secret put API_TOKEN          # guards /api
 ```
@@ -284,7 +289,7 @@ flowchart TB
         mcp["/mcp<br/>thread-scoped HMAC"]
     end
     do["ThreadSession (Durable Object)<br/>fork → bootstrap → prompt → watchdog → idle-stop"]
-    box[("Box sandbox<br/>claude-code")]
+    box[("Boat sandbox<br/>claude-code")]
 
     mention --> ev
     ev --> do
@@ -333,13 +338,13 @@ Different threads never contend; each has its own box.
 | `src/index.ts` | worker entry: exports the app and the Durable Object |
 | `src/app.ts` | routes: `/slack/events`, `/slack/interactive`, `/mcp`, `/api/*` |
 | `src/do/ThreadSession.ts` | the state machine: fork → bootstrap → prompt → watchdog → idle-stop |
-| `src/box/client.ts` | Box API v1 client |
+| `src/box/client.ts` | Boat API v1 client |
 | `src/box/bootstrap.ts` | registers this Worker's MCP server inside a box |
 | `src/mcp/` | stateless JSON-RPC MCP server + the five Slack tools |
 | `src/transport.ts` | `Transport` interface; `MemoryTransport` (the testing sink) |
 | `src/slack/` | signature verification, event interpretation, `SlackTransport` |
 | `scripts/drive.ts` | CLI that drives a thread end to end |
-| `scripts/box-smoke.ts` | Box credentials/template check, independent of the Worker |
+| `scripts/box-smoke.ts` | Boat credentials/template check, independent of the Worker |
 | `scripts/deploy.sh` | deploy with your `.deploy.env` settings injected as overrides |
 | `scripts/check-config-clean.sh` | fails if personal settings reach the tracked `wrangler.jsonc` |
 
@@ -347,7 +352,7 @@ Different threads never contend; each has its own box.
 
 `sark` is deliberately small. It does **not** try to be:
 
-- 🏢 a multi-tenant SaaS — one Worker, one Box account, one workspace's allowlist
+- 🏢 a multi-tenant SaaS — one Worker, one Boat account, one workspace's allowlist
 - 💬 a general Slack framework — five tools, two event types, one dropdown, no slash commands
 - 🧮 a job queue — one run per thread, a bounded backlog, and no cross-thread scheduling
 - 🔗 a bridge to other chat platforms — though `Transport` is the seam where one would go
@@ -359,7 +364,7 @@ PRs welcome. Before sending:
 ```bash
 npm run typecheck
 npm test           # 🧪 96 tests (node + a workerd project for the Durable Object)
-npm run smoke      # 🔍 verify Box API access and template
+npm run smoke      # 🔍 verify Boat API access and template
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions, and [SECURITY.md](SECURITY.md) to

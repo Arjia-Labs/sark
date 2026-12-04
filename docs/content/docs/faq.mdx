@@ -9,9 +9,9 @@ No. The `/api` surface drives the entire pipeline: same Durable Object, same box
 same MCP bootstrap, same watchdog. Only the trigger and the output sink differ. See the
 [Quickstart](/docs/getting-started/quickstart).
 
-## Do I need a Box account?
+## Do I need a Boat account?
 
-Yes. This Worker is a control plane for [ascii.dev Box](https://docs.ascii.dev/box/api/v1)
+Yes. This Worker is a control plane for [Boat](https://docs.boat.dev/api/v1)
 sandboxes and does nothing without one.
 
 ## Can I run it on the Workers free plan?
@@ -32,7 +32,7 @@ filesystem, so the steady-state cost is bounded.
 ## Which agent runs inside the box?
 
 Whatever `BOX_PROVIDER` points at, which is `claude-code` by default. sark doesn't interpret it; the
-value is passed straight through to the Box API. The bootstrap script does assume Claude
+value is passed straight through to the Boat API. The bootstrap script does assume Claude
 Code's `claude mcp add` and `~/.claude/settings.json`, so a different provider would need
 that step adapted.
 
@@ -80,7 +80,7 @@ sandboxes. You opt channels in; there is no opt-out mode.
 
 ## Can I use this with two Slack workspaces?
 
-Not really. It's one Worker, one Box account, one allowlist. `ALLOWED_TEAMS` pins the
+Not really. It's one Worker, one Boat account, one allowlist. `ALLOWED_TEAMS` pins the
 workspace rather than partitioning between several.
 
 ## Can I bridge it to Discord / Teams / anything else?
@@ -93,7 +93,7 @@ tools are named `slack_*` throughout, so it isn't free.
 
 - **An agent runtime.** The agent is whatever `BOX_PROVIDER` points at; this just gives it a
   thread to live in.
-- **A multi-tenant SaaS.** One Worker, one Box account, one workspace's allowlist.
+- **A multi-tenant SaaS.** One Worker, one Boat account, one workspace's allowlist.
 - **A general Slack framework.** Five tools, a handful of event types, one dropdown, no
   slash commands.
 - **A job queue.** One run per thread, a bounded backlog, no cross-thread scheduling.

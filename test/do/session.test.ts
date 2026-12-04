@@ -8,23 +8,26 @@ import type { ThreadMessage } from "../../src/transport.ts";
 /**
  * Integration tests for the per-thread state machine, running the real Durable Object
  * inside workerd with real storage and real alarms. The only thing faked is the outside
- * world: a stub `fetch` stands in for the Box API, and threads use `transport: "memory"`
+ * world: a stub `fetch` stands in for the Boat API, and threads use `transport: "memory"`
  * so everything the session says lands in the DO's own message log.
  */
 
-// --- fake Box API -----------------------------------------------------------
+// --- fake Boat API -----------------------------------------------------------
 
 interface Knobs {
-  /** State every `GET /boxes/{id}` reports. "provisioning" parks the machine. */
+  /** State every `GET /sandboxes/{id}` reports. "provisioning" parks the machine. */
   boxState: BoxState;
-  /** Non-200 makes `POST /boxes` fail with a BoxApiError carrying `errorBody`. */
+  /** Non-200 makes `POST /sandboxes` fail with a BoxApiError carrying `errorBody`. */
   createStatus: number;
-  /** Non-200 makes `GET /boxes/{id}` fail the same way. */
+  /** Non-200 makes `GET /sandboxes/{id}` fail the same way. */
   getStatus: number;
   errorBody: string;
   promptStatus: string;
   promptDone: boolean;
-  /** `type=response` events, used by the silent-agent recovery path. */
+  /**
+   * `type=response` events in the order they happened, used by the silent-agent recovery
+   * path. Like the real API, the fake serves one page of `limit` and honours `sort`.
+   */
   events: Array<{ type: string; taskId?: string; data?: Record<string, unknown> }>;
 }
 
@@ -59,51 +62,54 @@ function json(value: unknown, status = 200): Response {
 async function boxApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
   const method = (init?.method ?? "GET").toUpperCase();
-  const path = url.pathname.replace("/api/box/v1", "");
+  const path = url.pathname.replace("/api/v1", "");
   const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
   calls.push({ method, path, body });
 
   const box = { id: "box-1", name: "test", state: knobs.boxState };
 
-  if (method === "POST" && path === "/boxes") {
+  if (method === "POST" && path === "/sandboxes") {
     if (knobs.createStatus !== 200) return new Response(knobs.errorBody, { status: knobs.createStatus });
-    return json({ box });
+    return json({ sandbox: box });
   }
-  if (method === "GET" && path === "/boxes/box-1") {
+  if (method === "GET" && path === "/sandboxes/box-1") {
     if (knobs.getStatus !== 200) return new Response(knobs.errorBody, { status: knobs.getStatus });
-    return json({ box });
+    return json({ sandbox: box });
   }
-  if (method === "PATCH" && path === "/boxes/box-1") return json({ box });
-  if (method === "POST" && /\/boxes\/box-1\/(resume|stop|interrupt)$/.test(path)) {
+  if (method === "PATCH" && path === "/sandboxes/box-1") return json({ sandbox: box });
+  if (method === "POST" && /\/sandboxes\/box-1\/(resume|stop|interrupt)$/.test(path)) {
     return json({ id: "box-1", status: "ok" });
   }
-  if (method === "PUT" && path === "/boxes/box-1/files") {
+  if (method === "PUT" && path === "/sandboxes/box-1/files") {
     return json({ success: true, path: String(body?.path ?? ""), size: 0 });
   }
-  if (method === "POST" && path === "/boxes/box-1/commands") {
+  if (method === "POST" && path === "/sandboxes/box-1/commands") {
     const command = String(body?.command ?? "");
     const stdout = command.includes("claude mcp list")
       ? "slack: https://worker/mcp (HTTP) - ✓ connected"
       : "BOOTSTRAP_OK";
     return json({ success: true, exitCode: 0, signal: null, stdout, stderr: "", timedOut: false });
   }
-  if (method === "POST" && path === "/boxes/box-1/prompt") {
+  if (method === "POST" && path === "/sandboxes/box-1/prompt") {
     return json({ promptId: "p1", status: "queued" });
   }
-  if (method === "GET" && path === "/boxes/box-1/prompts/p1") {
+  if (method === "GET" && path === "/sandboxes/box-1/prompts/p1") {
     return json({
-      promptRun: { id: "p1", promptId: "p1", boxId: "box-1", status: knobs.promptStatus, done: knobs.promptDone },
+      promptRun: { id: "p1", promptId: "p1", sandboxId: "box-1", status: knobs.promptStatus, done: knobs.promptDone },
     });
   }
-  if (method === "GET" && path === "/boxes/box-1/events") {
-    return json({ events: knobs.events, pageInfo: { nextCursor: null, hasMore: false, limit: 200 } });
+  if (method === "GET" && path === "/sandboxes/box-1/events") {
+    const limit = Number(url.searchParams.get("limit") ?? 100);
+    const ordered = url.searchParams.get("sort") === "asc" ? knobs.events : [...knobs.events].reverse();
+    const hasMore = ordered.length > limit;
+    return json({ events: ordered.slice(0, limit), pageInfo: { nextCursor: null, hasMore, limit } });
   }
-  throw new Error(`unexpected Box API call: ${method} ${path}`);
+  throw new Error(`unexpected Boat API call: ${method} ${path}`);
 }
 
 beforeAll(() => {
   // Installed once, for the whole isolate: an alarm can still fire after the test that
-  // scheduled it has finished, and none of those may reach the real ascii.dev.
+  // scheduled it has finished, and none of those may reach the real boat.dev.
   globalThis.fetch = boxApi as typeof fetch;
 });
 
@@ -130,7 +136,7 @@ function newThread(): { id: string; stub: Stub } {
 afterEach(async () => {
   // A parked session keeps re-arming its alarm every couple of seconds. Storage is
   // shared across tests here, so wind each thread down rather than leave it polling the
-  // fake Box API for the rest of the file.
+  // fake Boat API for the rest of the file.
   for (const stub of live) {
     await runInDurableObject(stub, async (_instance, state) => {
       await state.storage.deleteAlarm();
@@ -202,10 +208,10 @@ describe("ThreadSession happy path", () => {
     expect(state.phase).toBe("running");
 
     // The user's text has to reach the sandbox, wrapped in the built prompt.
-    const prompt = calls.find((c) => c.path === "/boxes/box-1/prompt");
+    const prompt = calls.find((c) => c.path === "/sandboxes/box-1/prompt");
     expect(String(prompt?.body?.prompt)).toContain("what is 6 times 7?");
     // The MCP token is handed over per registration, never baked into the box env.
-    const create = calls.find((c) => c.method === "POST" && c.path === "/boxes");
+    const create = calls.find((c) => c.method === "POST" && c.path === "/sandboxes");
     expect(JSON.stringify(create?.body)).not.toContain("MCP_TOKEN");
 
     // The agent answers the only way it can: back through MCP.
@@ -241,6 +247,50 @@ describe("ThreadSession happy path", () => {
 
     // Silence is never acceptable: the thread gets the recovered reply, not nothing.
     expect(texts(await stub.messages())).toContain("the real answer");
+  });
+
+  it("recovers the newest reply from a box with a long event log", async () => {
+    const { id, stub } = newThread();
+    // A box outlives many runs. More than one page of older events must not push the
+    // current run's reply out of reach.
+    knobs.events = [
+      ...Array.from({ length: 250 }, (_, i) => ({
+        type: "response",
+        taskId: `old-${i}`,
+        data: { content: `old reply ${i}` },
+      })),
+      { type: "response", taskId: "p1", data: { content: "an earlier step" } },
+      { type: "response", taskId: "p1", data: { content: "the latest answer" } },
+      { type: "response", taskId: "p1", data: { content: "" } },
+    ];
+
+    await stub.enqueue({ threadId: id, text: "hello", transport: "memory" });
+    await until("the prompt to start", async () => Boolean((await snapshot(stub)).prompt));
+
+    knobs.promptStatus = "finished";
+    knobs.promptDone = true;
+    await runDurableObjectAlarm(stub);
+    await until("the run to finish", async () => (await snapshot(stub)).prompt === null);
+
+    const said = texts(await stub.messages());
+    expect(said).toContain("the latest answer");
+    expect(said).not.toContain("an earlier step");
+  });
+
+  it("reports a run that was interrupted from outside", async () => {
+    const { id, stub } = newThread();
+
+    await stub.enqueue({ threadId: id, text: "hello", transport: "memory" });
+    await until("the prompt to start", async () => Boolean((await snapshot(stub)).prompt));
+
+    knobs.promptStatus = "interrupted";
+    knobs.promptDone = true;
+    await runDurableObjectAlarm(stub);
+    await until("the run to finish", async () => (await snapshot(stub)).prompt === null);
+
+    const said = texts(await stub.messages());
+    expect(said).toContain("🛑 The run was interrupted.");
+    expect(said.some((t) => t.startsWith("✅ Done in"))).toBe(false);
   });
 });
 
@@ -291,7 +341,7 @@ describe("enqueue guards", () => {
 });
 
 describe("failure handling", () => {
-  /** Get a session with a box and a full queue, then make the Box API start failing. */
+  /** Get a session with a box and a full queue, then make the Boat API start failing. */
   async function failAfterQueueing(stub: Stub, id: string, queued: number): Promise<void> {
     knobs.boxState = "provisioning";
     for (let i = 0; i < queued; i++) {
@@ -327,6 +377,25 @@ describe("failure handling", () => {
 
     // The queue really is empty - the count above is not a lie.
     expect((await storage<unknown[]>(stub, "queue"))?.length ?? 0).toBe(0);
+  });
+
+  it("gives up on a cancelled sandbox instead of polling it forever", async () => {
+    const { id, stub } = newThread();
+    // `cancelled` is terminal: the create could not get a machine and the box is gone.
+    knobs.boxState = "cancelled";
+
+    await stub.enqueue({ threadId: id, text: "hello", transport: "memory" });
+    await until("the failure to land", async () => Boolean((await snapshot(stub)).lastError));
+
+    const notice = texts(await stub.messages()).find((t) => t.startsWith("⚠️"));
+    expect(notice).toContain("No sandbox could be started right now.");
+    // The dead id is forgotten, so the next message starts a fresh sandbox.
+    expect((await snapshot(stub)).boxId ?? null).toBeNull();
+
+    knobs.boxState = "ready";
+    await stub.enqueue({ threadId: id, text: "hello again", transport: "memory" });
+    await until("the retry to start", async () => Boolean((await snapshot(stub)).prompt));
+    expect(calls.filter((c) => c.method === "POST" && c.path === "/sandboxes")).toHaveLength(2);
   });
 
   it("counts a single dropped message in the singular", async () => {

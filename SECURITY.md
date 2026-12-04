@@ -63,8 +63,8 @@ holding the link can view that sandbox. It's posted into the thread with that wa
 
 - Anything requiring a valid `API_TOKEN`, `BOX_API_KEY`, or Slack bot token you already hold.
 - What the agent chooses to do inside its own sandbox. That's the sandbox's job to contain,
-  and it's [ascii.dev Box](https://docs.ascii.dev/box/api/v1)'s boundary, not this project's.
-- Vulnerabilities in Cloudflare Workers, Slack, or the Box API themselves. Report those to
+  and it's [Boat](https://docs.boat.dev/api/v1)'s boundary, not this project's.
+- Vulnerabilities in Cloudflare Workers, Slack, or the Boat API themselves. Report those to
   the relevant vendor.
 - Missing hardening with no demonstrated impact.
 

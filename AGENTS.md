@@ -16,7 +16,7 @@ and wait. Do not guess a Slack channel id, a billing plan, or an allowlist.
   injected by `npm run deploy`. `account_id` comes from `CLOUDFLARE_ACCOUNT_ID`.
   `npm run check-config` enforces this, and it runs in CI.
 - If a command fails twice the same way, stop and report. Do not improvise around the
-  Cloudflare or Box APIs.
+  Cloudflare or Boat APIs.
 
 ## Phase 0 — prerequisites
 
@@ -31,8 +31,8 @@ npx wrangler --version
 1. **A Cloudflare account on a paid Workers plan.** The per-thread state machine is a
    Durable Object with a SQLite backend, which the free plan does not offer. Deploy will
    fail at the migration step otherwise.
-2. **An [ascii.dev Box](https://docs.ascii.dev/box/api/v1) account** and a `box_...` API
-   key. This Worker is a control plane for Box sandboxes and does nothing without one.
+2. **An [Boat](https://docs.boat.dev/api/v1) account** and a `boat_...` API
+   key. This Worker is a control plane for Boat sandboxes and does nothing without one.
 3. **Whether Slack is wanted at all.** It is optional; the `/api` surface exercises the
    entire pipeline without a Slack app. If they say no, skip Phase 5.
 
@@ -58,22 +58,22 @@ npm test
 **Check:** typecheck prints nothing and every test passes. A red tree here is a repo
 problem, not a deployment problem — report it and stop.
 
-## Phase 2 — Box credentials
+## Phase 2 — Boat credentials
 
-If the human has the `box` CLI installed and logged in:
+If the human has the `boat` CLI installed and logged in:
 
 ```bash
 npm run dev-vars
 ```
 
-That reads the `box` CLI's own config, copies the `box_...` key into `.dev.vars`, and
+That reads the `boat` CLI's own config, copies the `boat_...` key into `.dev.vars`, and
 generates random values for `MCP_TOKEN_SECRET` and `API_TOKEN`. No secret is typed, pasted,
 or echoed. It refuses to overwrite an existing `.dev.vars`.
 
 If the CLI is not available, ask the human to create `.dev.vars` themselves:
 
 ```
-BOX_API_KEY=box_...
+BOX_API_KEY=boat_...
 MCP_TOKEN_SECRET=<64 random hex chars>
 API_TOKEN=<64 random hex chars>
 ```
@@ -85,7 +85,7 @@ npm run smoke
 ```
 
 This creates a box, runs a command, prompts the agent, reads a file back, and stops the box.
-It talks to Box directly and does not involve the Worker.
+It talks to Boat directly and does not involve the Worker.
 
 **Check:** smoke exits 0 and prints a box id and at least one response event. If it fails on
 auth, the key is wrong. Stop.
@@ -97,7 +97,7 @@ auth, the key is wrong. Stop.
 expected to run with a placeholder** and is immediately followed by a second.
 
 ```bash
-npx wrangler secret put BOX_API_KEY        # paste the box_... key
+npx wrangler secret put BOX_API_KEY        # paste the boat_... key
 npx wrangler secret put MCP_TOKEN_SECRET   # any long random string
 npx wrangler secret put API_TOKEN          # guards /api
 npx wrangler deploy --name sark            # first deploy, to learn the origin
@@ -199,12 +199,16 @@ Without `TEMPLATE_BOX_ID` every thread starts from a bare box. With one, threads
 snapshot that already has the stack, repos, and settings.
 
 ```bash
-box new              # install the stack, clone repos
-box stop <id>        # the stopped snapshot IS the template
+boat new             # install the stack, clone repos
+boat stop <id>       # the stopped snapshot IS the template
 ```
 
 Set `TEMPLATE_BOX_ID` in `.deploy.env` and redeploy. Keep the template stopped; to publish
 a new version, resume it, update it, and stop it again.
+
+Tell the human: Boat deletes a sandbox's snapshot data once it has been stopped for 14 days,
+after which every fork fails with `409 snapshot_data_expired`. The template has to be resumed
+and stopped again at least that often.
 
 ## Tuning knobs
 
@@ -230,7 +234,9 @@ All in `wrangler.jsonc` under `vars`; all safe to leave at their defaults.
 | `/api` returns 503 | `API_TOKEN` is unset; it fails closed rather than open |
 | `/api` returns 401 | The `API_TOKEN` you are sending differs from the deployed secret |
 | Replies arrive but never stream | `PUBLIC_URL` is wrong, so the box cannot reach `/mcp` |
-| Box operations all fail | `BOX_API_KEY` is wrong or the Box account is out of quota |
+| New threads fail, existing ones work | The template was stopped for 14+ days and its snapshot expired. Resume it, stop it, or build a new one |
+| A thread says no sandbox could be started | Boat had no machine for the create or fork (`cancelled`). Sending the message again retries |
+| Box operations all fail | `BOX_API_KEY` is wrong or the Boat account is out of quota |
 
 Logs: `npx wrangler tail`. Per-thread state: `GET /api/threads/{id}` with the bearer token,
 which reports box id, box state, phase, prompt status, `mcpRegistered`, and `lastError`.

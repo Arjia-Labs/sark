@@ -38,9 +38,10 @@ for key in ALLOWED_CHANNELS ALLOWED_USERS ALLOWED_TEAMS TEMPLATE_BOX_ID; do
     note "$key is not empty. Put it in .deploy.env instead."
 done
 
-# Anything that looks like a real Slack or Box id, wherever it turns up.
-grep -qE '"[CGD][A-Z0-9]{8,}[,"]|"T[A-Z0-9]{8,}"|box_[A-Za-z0-9]{8,}' <<<"$staged" &&
-  note 'A literal Slack or Box id appears in the config.'
+# Anything that looks like a real Slack id, Boat API key (boat_..., or the older box_...),
+# or sandbox id (bx_ plus 8 characters), wherever it turns up.
+grep -qE '"[CGD][A-Z0-9]{8,}[,"]|"T[A-Z0-9]{8,}"|(boat|box)_[A-Za-z0-9]{8,}|bx_[a-z0-9]{8}' <<<"$staged" &&
+  note 'A literal Slack id, Boat API key or sandbox id appears in the config.'
 
 if [ "$fail" -ne 0 ]; then
   echo >&2
