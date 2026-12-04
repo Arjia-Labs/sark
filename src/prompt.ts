@@ -31,7 +31,7 @@ export interface PromptInput {
 }
 
 const AGENT_INSTRUCTIONS = `
-You are running inside an ascii.dev Box sandbox on behalf of the people in this thread.
+You are running inside an Boat sandbox on behalf of the people in this thread.
 
 HOW TO REPLY
 - Call the \`slack_post_message\` tool. Nothing you print to stdout or return as your

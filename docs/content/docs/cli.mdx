@@ -10,7 +10,7 @@ description: The three scripts you actually run, and what each one proves.
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | both vitest projects |
 | `npm run dev-vars` | generate `.dev.vars` |
-| `npm run smoke` | verify Box credentials and template |
+| `npm run smoke` | verify Boat credentials and template |
 | `npm run drive` | drive a thread end to end |
 
 The three Node scripts read `.dev.vars` themselves (via `scripts/env.ts`), and an environment
@@ -45,7 +45,7 @@ after a 15-minute timeout.
 
 `user` is sent as `cli` and `userName` as `$USER`, so the agent sees who ran it.
 
-## `smoke`: prove Box access
+## `smoke`: prove Boat access
 
 ```bash
 npm run smoke
@@ -53,7 +53,7 @@ TEMPLATE_BOX_ID=box_… npm run smoke
 KEEP=1 npm run smoke              # leave the box running
 ```
 
-Talks to the Box API **directly**: no Worker, no Slack, no MCP. If this fails, nothing
+Talks to the Boat API **directly**: no Worker, no Slack, no MCP. If this fails, nothing
 downstream will work, and the failure is not a Worker problem.
 
 It forks your template (or creates a fresh box), waits up to 180s for it to become usable,
@@ -70,7 +70,7 @@ environment or `.dev.vars`.
 npm run dev-vars
 ```
 
-Writes `.dev.vars` with `BOX_API_KEY` copied out of the `box` CLI's own config and freshly
+Writes `.dev.vars` with `BOX_API_KEY` copied out of the `boat` CLI's own config and freshly
 generated `MCP_TOKEN_SECRET` / `API_TOKEN`. **No secret is ever typed, pasted, or echoed.**
 
 It refuses to overwrite an existing `.dev.vars`, so delete it first to regenerate. Needs `jq`
@@ -104,7 +104,7 @@ account"* (code 10007).
 npm run check-config
 ```
 
-Fails if a real origin, a non-empty allowlist, an `account_id`, or a literal Slack/Box id
+Fails if a real origin, a non-empty allowlist, an `account_id`, or a literal Slack id, Boat API key or sandbox id
 reaches the tracked `wrangler.jsonc`. It reads the **staged** copy, so editing the file
 locally is fine — only committing it is not. Runs in CI, and works as a pre-commit hook:
 

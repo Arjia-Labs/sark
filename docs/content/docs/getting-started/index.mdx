@@ -16,7 +16,7 @@ Getting `sark` running is four steps, and only the last one involves Slack.
 
 ```bash
 npm install
-npm run dev-vars          # writes .dev.vars (BOX_API_KEY comes from your `box` CLI login)
+npm run dev-vars          # writes .dev.vars (BOX_API_KEY comes from your `boat` CLI login)
 npm run dev               # local worker on :8787
 
 npm run drive -- --thread demo "create hello.txt with the word banana and tell me what you did"
@@ -24,11 +24,11 @@ npm run drive -- --thread demo "create hello.txt with the word banana and tell m
 
 ## What you need before any of that
 
-- An **[ascii.dev Box](https://docs.ascii.dev/box/api/v1) account**. This Worker is a
-  control plane for Box sandboxes and does nothing without one. You need a `box_...` API key.
+- An **[Boat](https://docs.boat.dev/api/v1) account**. This Worker is a
+  control plane for Boat sandboxes and does nothing without one. You need a `boat_...` API key.
 - **Cloudflare Workers with Durable Objects.** The per-thread state machine is a Durable
   Object with a SQLite backend, which is not available on the free plan.
-- **Node 22+** and the `box` CLI.
+- **Node 22+** and the `boat` CLI.
 - A Slack app is **optional**. The `/api` surface exercises the whole pipeline without one.
 
 Throughout these docs, `https://<your-worker>.workers.dev` stands in for your own deployed

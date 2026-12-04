@@ -90,7 +90,7 @@ For a Slack-transport thread this log is empty: output went to Slack, not to the
 
 ## `GET /api/threads/{id}/events?cursor=&type=`
 
-The raw Box event feed for the thread's box, for debugging. Returns up to 200 events in
+The raw Boat event feed for the thread's box, for debugging. Returns up to 200 events in
 ascending order, with `pageInfo.nextCursor` for paging. `type` filters server-side (e.g.
 `type=response`). Returns `{events: [], pageInfo: null}` if the thread has no box.
 

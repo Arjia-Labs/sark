@@ -81,7 +81,7 @@ It posts a Block Kit dropdown offering `low`, `medium`, `high`, `max`, noting th
 effort if there is one. Selecting a level comes back through `/slack/interactive` and parks
 the same kind of retry.
 
-Which levels a given model accepts varies, so an unsupported value surfaces as a Box API
+Which levels a given model accepts varies, so an unsupported value surfaces as a Boat API
 error rather than being rejected up front.
 
 `/slack/interactive` handles both the dropdown and the status-message buttons. It verifies
@@ -119,9 +119,10 @@ window is the fork's provisioning time; it is not zero.
 
 ## 🖥️ Desktop
 
-Asks the Box API for a desktop URL with public access and posts it, with a warning that
-anyone holding the link can view the sandbox. The response field naming isn't pinned down in
-the public docs, so `url`, `desktopUrl`, and `vncUrl` are all accepted and normalized.
+Asks the Boat API for a noVNC desktop URL with public access (`?vnc=1` with
+`publicAccess: true`) and posts it, with a warning that anyone holding the link can view the
+sandbox. The desktop is prepared on demand, so the first reaction on a sandbox may answer
+that it is still being prepared; react again about half a minute later.
 
 ## 💤 Archive
 

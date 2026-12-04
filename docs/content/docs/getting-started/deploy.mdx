@@ -10,23 +10,29 @@ installed. With one, threads fork a snapshot that already has your stack, your r
 your MCP settings, so a thread is useful the second it starts.
 
 ```bash
-box new                      # install your stack, clone repos
-box stop <id>                # the snapshot IS the template
+boat new                     # install your stack, clone repos
+boat stop <id>               # the snapshot IS the template
 # put TEMPLATE_BOX_ID=<id> in .deploy.env
 ```
 
 Keep the template **stopped**. To publish a new version: resume → update → stop.
 
+<Callout type="warn">
+A stopped sandbox does not keep forever: Boat deletes its snapshot data once it has been
+stopped for 14 days, and forks then fail with `409 snapshot_data_expired`. Resume and stop the
+template at least that often.
+</Callout>
+
 <Callout>
-`fork()` does not accept a TTL, so `sark` sets `ttlSeconds` (and a readable box name,
-`slack <threadId>`) with a follow-up `PATCH` right after the fork. A failure there is
-logged and non-fatal.
+A fork does not inherit the template's TTL, so `sark` passes `ttlSeconds` on the fork
+itself. The readable box name, `slack <threadId>`, is set with a follow-up `PATCH`; a
+failure there is logged and non-fatal.
 </Callout>
 
 ## 2. Set the secrets
 
 ```bash
-npx wrangler secret put BOX_API_KEY        # box_... from the Box dashboard
+npx wrangler secret put BOX_API_KEY        # boat_... from the Boat dashboard
 npx wrangler secret put MCP_TOKEN_SECRET   # any long random string
 npx wrangler secret put API_TOKEN          # guards /api
 ```
@@ -91,7 +97,7 @@ See [Configuration](/docs/configuration) for the rest of the vars.
 
 ```bash
 curl -s https://<your-worker>.workers.dev/health
-# {"ok":true,"slack":true,"template":"box_...","provider":"claude-code"}
+# {"ok":true,"slack":true,"template":"bx_...","provider":"claude-code"}
 
 npm run drive -- --url https://<your-worker>.workers.dev --thread smoke "say hi"
 ```

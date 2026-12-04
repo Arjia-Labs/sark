@@ -10,7 +10,7 @@
   "vars": {
     // Box template to fork per thread. Leave empty to create a fresh box instead.
     "TEMPLATE_BOX_ID": "",
-    "BOX_BASE_URL": "https://ascii.dev/api/box/v1",
+    "BOX_BASE_URL": "https://boat.dev/api/v1",
     // Public origin of this worker; the box needs it to reach /mcp.
     "PUBLIC_URL": "https://<your-worker>.workers.dev",
     "BOX_PROVIDER": "claude-code",

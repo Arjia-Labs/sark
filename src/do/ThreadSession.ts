@@ -5,6 +5,7 @@ import { bootstrapMcp, verifyMcp } from "../box/bootstrap.ts";
 import {
   BoxApiError,
   BoxClient,
+  DEAD_STATES,
   PENDING_STATES,
   USABLE_STATES,
   type BoxState,
@@ -520,6 +521,10 @@ export class ThreadSession extends DurableObject<Env> {
       return { ok: false, detail: "no box" };
     }
     const d = await this.box.desktop(s.boxId, { publicAccess: true });
+    if (!d.url && d.provisioning) {
+      await this.say(s, "🖥️ The desktop is still being prepared, which takes about half a minute. React again then.");
+      return { ok: false, detail: "provisioning" };
+    }
     if (!d.url) {
       await this.say(s, "🖥️ The sandbox did not return a desktop URL.");
       return { ok: false, detail: "no url" };
@@ -566,11 +571,13 @@ export class ThreadSession extends DurableObject<Env> {
       threadTs: head.ts,
     };
 
-    const forked = await this.box.fork(s.boxId, { env: this.envFor(newThreadId, newSlack) });
+    const forked = await this.box.fork(s.boxId, {
+      env: this.envFor(newThreadId, newSlack),
+      ttlSeconds: num(this.env.BOX_TTL_SECONDS, 3600),
+    });
 
     try {
       await this.box.update(forked.id, {
-        ttlSeconds: num(this.env.BOX_TTL_SECONDS, 3600),
         name: `slack ${newThreadId}`.slice(0, 120),
       });
     } catch (err) {
@@ -788,7 +795,7 @@ export class ThreadSession extends DurableObject<Env> {
       const template = (this.env.TEMPLATE_BOX_ID ?? "").trim();
       const env = this.envFor(s.threadId, s.slack);
       const created = template
-        ? await this.box.fork(template, { env })
+        ? await this.box.fork(template, { env, ttlSeconds: ttl })
         : await this.box.create({ ttlSeconds: ttl, env });
       s.boxId = created.id;
       s.boxState = created.state ?? "provisioning";
@@ -796,9 +803,9 @@ export class ThreadSession extends DurableObject<Env> {
       s.mcpBoxId = undefined;
       await this.putSession(s);
       if (template) {
-        // fork() does not accept ttlSeconds; set it (and a useful name) after the fact.
+        // fork() takes no name; give the box a useful one after the fact.
         try {
-          await this.box.update(created.id, { ttlSeconds: ttl, name: `slack ${s.threadId}`.slice(0, 120) });
+          await this.box.update(created.id, { name: `slack ${s.threadId}`.slice(0, 120) });
         } catch (err) {
           console.error("box update failed", (err as Error).message);
         }
@@ -823,10 +830,22 @@ export class ThreadSession extends DurableObject<Env> {
       return false;
     }
 
-    if (info.state === "error") {
+    if (DEAD_STATES.includes(info.state)) {
+      // Terminal: polling will never make this box usable. `cancelled` in particular
+      // means the box no longer exists, so forget it and let the next message start a
+      // fresh one instead of polling a dead id forever.
+      const deadId = s.boxId;
+      if (info.state === "cancelled") {
+        s.boxId = undefined;
+        s.boxState = undefined;
+        s.mcpBoxId = undefined;
+        await this.putSession(s);
+      }
       throw new SessionError(
-        `Sandbox entered an error state (${s.boxId}).`,
-        "The sandbox entered an error state.",
+        `Sandbox entered state "${info.state}" (${deadId}).`,
+        info.state === "cancelled"
+          ? "No sandbox could be started right now. Send your message again to retry."
+          : "The sandbox entered an error state.",
       );
     }
 
@@ -1011,6 +1030,13 @@ export class ThreadSession extends DurableObject<Env> {
       return;
     }
 
+    if (run.status === "interrupted") {
+      // Stopped from outside this Worker (dashboard, CLI). Our own interrupt() clears
+      // the run before the watchdog can see this.
+      await this.finishRun(s, r, "🛑 The run was interrupted.");
+      return;
+    }
+
     if (run.done || run.status === "finished") {
       const fallback = r.agentPosts === 0 ? await this.recoverReply(s, r) : null;
       await this.finishRun(s, r, fallback);
@@ -1033,12 +1059,14 @@ export class ThreadSession extends DurableObject<Env> {
   /** Pull the agent's last real reply out of the box event log. */
   private async recoverReply(s: SessionState, r: RunState): Promise<string | null> {
     try {
-      const page = await this.box.events(s.boxId!, { sort: "asc", limit: 200, type: "response" });
-      const texts = page.events
+      // Newest first: a box outlives many runs, and the oldest page of its log stops
+      // containing the current run once the thread has any history.
+      const page = await this.box.events(s.boxId!, { sort: "desc", limit: 200, type: "response" });
+      const latest = page.events
         .filter((e) => e.taskId === r.promptId && !e.data?.is_streaming)
         .map((e) => String(e.data?.content ?? "").trim())
-        .filter(Boolean);
-      return texts.length ? (texts[texts.length - 1] as string) : null;
+        .find(Boolean);
+      return latest ?? null;
     } catch (err) {
       console.error("event recovery failed", (err as Error).message);
       return null;

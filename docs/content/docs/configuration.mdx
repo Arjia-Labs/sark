@@ -18,7 +18,7 @@ CI. The rest of the vars are ordinary tuning knobs and can be edited in place.
 
 | | | If unset |
 |---|---|---|
-| `BOX_API_KEY` | `box_...` from the Box dashboard. | Nothing works; every box call fails. |
+| `BOX_API_KEY` | `boat_...` from the Boat dashboard. | Nothing works; every box call fails. |
 | `MCP_TOKEN_SECRET` | Any long random string. Signs thread-scoped MCP tokens. | Tokens can't be minted or verified; the agent can never reply. |
 | `API_TOKEN` | Guards `/api`. | Every `/api` route returns **503**, failing closed. |
 | `SLACK_BOT_TOKEN` | `xoxb-...`. Optional. | The bot can't post; threads fall back to `MemoryTransport`. |
@@ -34,7 +34,7 @@ Defaults as committed:
 ```jsonc title="wrangler.jsonc"
 "vars": {
   "TEMPLATE_BOX_ID": "",
-  "BOX_BASE_URL": "https://ascii.dev/api/box/v1",
+  "BOX_BASE_URL": "https://boat.dev/api/v1",
   "PUBLIC_URL": "https://<your-worker>.workers.dev",
   "BOX_PROVIDER": "claude-code",
   "BOX_MODEL": "",
@@ -63,7 +63,11 @@ installed. See [Deploy](/docs/getting-started/deploy#1-template-box-optional-but
 
 ### `BOX_BASE_URL`
 
-Box API v1 base. Only change it to point at a different Box deployment.
+Boat API v1 base. Only change it to point at a different Boat deployment.
+
+Boat was previously called ascii.dev Box, which is why the settings are still named `BOX_*`.
+The old base, `https://ascii.dev/api/box/v1`, is past its announced sunset and uses different
+paths, so it does not work with this version.
 
 ### `BOX_PROVIDER` / `BOX_MODEL`
 

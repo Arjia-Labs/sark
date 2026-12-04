@@ -14,7 +14,7 @@ flowchart TB
         mcp["/mcp<br/>thread-scoped HMAC"]
     end
     do["ThreadSession (Durable Object)<br/>fork → bootstrap → prompt → watchdog → idle-stop"]
-    box[("Box sandbox<br/>claude-code")]
+    box[("Boat sandbox<br/>claude-code")]
 
     mention --> ev
     ev --> do
@@ -31,7 +31,7 @@ flowchart TB
 |---|---|
 | `src/index.ts` | Hono app. Routes: `/health`, `/slack/events`, `/mcp`, `/api/*`. |
 | `src/do/ThreadSession.ts` | The state machine: fork → bootstrap → prompt → watchdog → idle-stop. |
-| `src/box/client.ts` | Typed client for the Box API v1. |
+| `src/box/client.ts` | Typed client for the Boat API v1. |
 | `src/box/bootstrap.ts` | Registers this Worker's MCP server inside a box. |
 | `src/mcp/server.ts` | Stateless JSON-RPC MCP server over streamable HTTP. |
 | `src/mcp/tools.ts` | The five Slack tools and their handlers. |
